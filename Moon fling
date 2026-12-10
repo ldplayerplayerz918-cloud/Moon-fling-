@@ -1,0 +1,610 @@
+--// Kick Fling GUI (Audios Separados Fling/AntiFling + Intro 3s Animada + Bola Morada + Emotes Independientes)
+local ORB_IMAGE_ID = 114262242303780 -- Logo circular de la bola morada
+local FLING_TOGGLE_SOUND_ID = 95117041065366 -- Sonido al activar / desactivar Touch Fling
+local ANTIFLING_TOGGLE_SOUND_ID = 113274740211049 -- Sonido al activar / desactivar Anti Fling
+local EMOTE_SOUND_ID = 70452176150315 -- Sonido al activar emotes o Play
+local UI_TOGGLE_SOUND_ID = 117649901456711 -- Sonido al abrir / cerrar con la bola morada
+local INTRO_SOUND_ID = 71718548137629 -- Audio de la introducción
+local INTRO_SOUND_VOLUME = 0.85
+
+task.spawn(function()
+	local Players = game:GetService("Players")
+	local UserInputService = game:GetService("UserInputService")
+	local RunService = game:GetService("RunService")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local TweenService = game:GetService("TweenService")
+	local SoundService = game:GetService("SoundService")
+	local CoreGui = game:GetService("CoreGui")
+
+	local LocalPlayer = Players.LocalPlayer
+	while not LocalPlayer do
+		Players.ChildAdded:Wait()
+		LocalPlayer = Players.LocalPlayer
+	end
+
+	-- Marca en ReplicatedStorage sin duplicar
+	pcall(function()
+		if not ReplicatedStorage:FindFirstChild("juisdfj0i32i0eidsuf0iok") then
+			local detection = Instance.new("Decal")
+			detection.Name = "juisdfj0i32i0eidsuf0iok"
+			detection.Parent = ReplicatedStorage
+		end
+	end)
+
+	local function getGuiParent()
+		local okHui, hui = pcall(function()
+			return gethui and gethui()
+		end)
+		if okHui and hui then
+			return hui
+		end
+
+		local okCore, core = pcall(function()
+			return CoreGui
+		end)
+		if okCore and core then
+			return core
+		end
+
+		return LocalPlayer:WaitForChild("PlayerGui", 15)
+	end
+
+	local parentTarget = getGuiParent()
+	if not parentTarget then
+		return
+	end
+
+	local oldGui = parentTarget:FindFirstChild("KickFlingNeonGui")
+	if oldGui then
+		pcall(function()
+			oldGui:Destroy()
+		end)
+	end
+
+	local Emotes = {
+		Dropkick = 133566007754001,
+		["MMA kick"] = 82599509502243,
+		["Serious punch"] = 113281566861349,
+		Slap = 108225134235478,
+		Pistol = 120937895234660,
+		["540 kick"] = 90491496646978,
+	}
+
+	local hiddenfling = false
+	local antiFling = false
+	local mainPanelOpen = true
+	local currentTrack = nil
+	local lastTrigger = 0
+
+	local VOID_BG = Color3.fromRGB(12, 10, 22)
+	local PANEL_BG = Color3.fromRGB(18, 13, 34)
+	local BTN_BG = Color3.fromRGB(28, 18, 52)
+	local INPUT_BG = Color3.fromRGB(14, 10, 26)
+	local NEON_PURPLE = Color3.fromRGB(185, 65, 255)
+	local BRIGHT_PURPLE = Color3.fromRGB(215, 135, 255)
+	local TXT = Color3.fromRGB(238, 225, 255)
+
+	local function playSfx(soundId, volume, speed)
+		local id = tonumber(tostring(soundId or ""):match("%d+"))
+		if not id or id == 0 then
+			return nil
+		end
+
+		local created = nil
+		pcall(function()
+			local s = Instance.new("Sound")
+			s.Name = "KickFlingSfx_" .. tostring(id)
+			s.SoundId = "rbxassetid://" .. tostring(id)
+			s.Volume = tonumber(volume) or 0.8
+			s.PlaybackSpeed = tonumber(speed) or 1
+			s.Parent = SoundService
+			s:Play()
+			s.Ended:Connect(function()
+				pcall(function()
+					s:Destroy()
+				end)
+			end)
+			task.delay(4, function()
+				pcall(function()
+					if s and s.Parent then
+						s:Destroy()
+					end
+				end)
+			end)
+			created = s
+		end)
+		return created
+	end
+
+	local function applyPurpleNeon(ui, thickness, radius, colorOverride)
+		pcall(function()
+			if radius and radius > 0 then
+				local corner = Instance.new("UICorner")
+				corner.CornerRadius = UDim.new(0, radius)
+				corner.Parent = ui
+			end
+
+			local stroke = Instance.new("UIStroke")
+			stroke.Thickness = thickness or 2
+			stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			stroke.Color = colorOverride or NEON_PURPLE
+			stroke.Parent = ui
+		end)
+	end
+
+	local function makeDraggable(frame)
+		local dragging = false
+		local activeInput = nil
+		local dragStart = Vector3.zero
+		local startPos = frame.Position
+
+		frame.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				activeInput = input
+				dragStart = input.Position
+				startPos = frame.Position
+			end
+		end)
+
+		frame.InputEnded:Connect(function(input)
+			if input == activeInput then
+				dragging = false
+				activeInput = nil
+			end
+		end)
+
+		UserInputService.InputChanged:Connect(function(input)
+			if dragging and input == activeInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local delta = input.Position - dragStart
+				frame.Position = UDim2.new(
+					startPos.X.Scale,
+					startPos.X.Offset + delta.X,
+					startPos.Y.Scale,
+					startPos.Y.Offset + delta.Y
+				)
+			end
+		end)
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "KickFlingNeonGui"
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.IgnoreGuiInset = true
+
+	local placed = pcall(function()
+		gui.Parent = parentTarget
+	end)
+	if not placed then
+		gui.Parent = LocalPlayer:WaitForChild("PlayerGui", 15)
+	end
+
+	--// Intro estilo Delta (3 segundos total con animación en el texto + audio)
+	local introOverlay = Instance.new("Frame")
+	introOverlay.Name = "IntroOverlay"
+	introOverlay.Size = UDim2.new(1, 0, 1, 0)
+	introOverlay.BackgroundColor3 = Color3.fromRGB(6, 4, 12)
+	introOverlay.BackgroundTransparency = 0.12
+	introOverlay.BorderSizePixel = 0
+	introOverlay.ZIndex = 100
+	introOverlay.Parent = gui
+
+	local introLabel = Instance.new("TextLabel")
+	introLabel.Size = UDim2.new(0.9, 0, 0.25, 0)
+	introLabel.Position = UDim2.new(0.05, 0, 0.40, 0)
+	introLabel.BackgroundTransparency = 1
+	introLabel.Font = Enum.Font.Arcade
+	introLabel.TextScaled = true
+	introLabel.TextColor3 = BRIGHT_PURPLE
+	introLabel.TextStrokeColor3 = Color3.fromRGB(75, 0, 145)
+	introLabel.TextStrokeTransparency = 0
+	introLabel.Text = "Welcome to Kick Fling"
+	introLabel.TextTransparency = 1
+	introLabel.ZIndex = 101
+	introLabel.Parent = introOverlay
+
+	local introScale = Instance.new("UIScale")
+	introScale.Scale = 0.62
+	introScale.Parent = introLabel
+
+	task.spawn(function()
+		pcall(function()
+			local introSound = playSfx(INTRO_SOUND_ID, INTRO_SOUND_VOLUME, 1)
+
+			-- 1) Entrada animada del texto (0.45s)
+			local enterFade = TweenService:Create(introLabel, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				TextTransparency = 0,
+				Position = UDim2.new(0.05, 0, 0.375, 0)
+			})
+			local enterPop = TweenService:Create(introScale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Scale = 1.0
+			})
+			enterFade:Play()
+			enterPop:Play()
+			enterPop.Completed:Wait()
+
+			-- 2) Pulso suave mientras se mantiene visible (2.10s) -> 0.45 + 2.10 = 2.55s
+			local pulseElapsed = 0
+			while pulseElapsed < 2.10 do
+				local step = math.min(0.525, 2.10 - pulseElapsed)
+				local up = TweenService:Create(introScale, TweenInfo.new(step / 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+					Scale = 1.06
+				})
+				up:Play()
+				up.Completed:Wait()
+
+				local down = TweenService:Create(introScale, TweenInfo.new(step / 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+					Scale = 1.0
+				})
+				down:Play()
+				down.Completed:Wait()
+				pulseElapsed += step
+			end
+
+			-- 3) Salida animada del texto y fondo (0.45s) -> total exacto de 3.00s
+			local fadeOutText = TweenService:Create(introLabel, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				TextTransparency = 1,
+				TextStrokeTransparency = 1,
+				Position = UDim2.new(0.05, 0, 0.35, 0)
+			})
+			local fadeOutScale = TweenService:Create(introScale, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Scale = 0.82
+			})
+			local fadeOutBg = TweenService:Create(introOverlay, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				BackgroundTransparency = 1
+			})
+			fadeOutText:Play()
+			fadeOutScale:Play()
+			fadeOutBg:Play()
+			fadeOutBg.Completed:Wait()
+
+			if introSound and introSound.Parent then
+				introSound:Stop()
+				introSound:Destroy()
+			end
+			introOverlay:Destroy()
+		end)
+	end)
+
+	--// Bola morada arrastrable que abre/cierra el panel combinado (Touch Fling + Anti Fling + Anim ID)
+	local orbButton = Instance.new("TextButton")
+	orbButton.Name = "PurpleOrbButton"
+	orbButton.Size = UDim2.new(0, 78, 0, 78)
+	orbButton.Position = UDim2.new(0.52, 0, 0.06, 0)
+	orbButton.BackgroundColor3 = Color3.fromRGB(16, 8, 30)
+	orbButton.BorderSizePixel = 0
+	orbButton.AutoButtonColor = false
+	orbButton.Text = ""
+	orbButton.ZIndex = 10
+	orbButton.Parent = gui
+	applyPurpleNeon(orbButton, 3, 999, BRIGHT_PURPLE)
+
+	local orbCorner = Instance.new("UICorner")
+	orbCorner.CornerRadius = UDim.new(1, 0)
+	orbCorner.Parent = orbButton
+
+	local orbImage = Instance.new("ImageLabel")
+	orbImage.Name = "OrbImage"
+	orbImage.Size = UDim2.new(1, 0, 1, 0)
+	orbImage.Position = UDim2.new(0, 0, 0, 0)
+	orbImage.BackgroundTransparency = 1
+	orbImage.Image = (ORB_IMAGE_ID and tonumber(ORB_IMAGE_ID) and tonumber(ORB_IMAGE_ID) > 0)
+		and ("rbxassetid://" .. tostring(tonumber(ORB_IMAGE_ID)))
+		or ""
+	orbImage.ImageTransparency = 0
+	orbImage.ScaleType = Enum.ScaleType.Crop
+	orbImage.ZIndex = 11
+	orbImage.Parent = orbButton
+
+	local orbImgCorner = Instance.new("UICorner")
+	orbImgCorner.CornerRadius = UDim.new(1, 0)
+	orbImgCorner.Parent = orbImage
+
+	--// Panel combinado: Touch Fling + Anti Fling + Anim ID juntos
+	local combinedPanel = Instance.new("Frame")
+	combinedPanel.Name = "TouchFlingAndAnimPanel"
+	combinedPanel.Size = UDim2.new(0, 256, 0, 158)
+	combinedPanel.Position = UDim2.new(0.58, 0, 0.06, 0)
+	combinedPanel.BackgroundColor3 = VOID_BG
+	combinedPanel.BorderSizePixel = 0
+	combinedPanel.Visible = mainPanelOpen
+	combinedPanel.Parent = gui
+	applyPurpleNeon(combinedPanel, 2.5, 10, NEON_PURPLE)
+	makeDraggable(combinedPanel)
+
+	local headerLbl = Instance.new("TextLabel")
+	headerLbl.Size = UDim2.new(1, -16, 0, 20)
+	headerLbl.Position = UDim2.new(0, 8, 0, 4)
+	headerLbl.BackgroundTransparency = 1
+	headerLbl.Font = Enum.Font.GothamBold
+	headerLbl.TextSize = 11
+	headerLbl.TextXAlignment = Enum.TextXAlignment.Left
+	headerLbl.TextColor3 = BRIGHT_PURPLE
+	headerLbl.Text = "KICK FLING | FLING + ANTI + ANIM"
+	headerLbl.Parent = combinedPanel
+
+	local toggleBtn = Instance.new("TextButton")
+	toggleBtn.Name = "TouchFlingToggle"
+	toggleBtn.Size = UDim2.new(0.5, -10, 0, 34)
+	toggleBtn.Position = UDim2.new(0, 8, 0, 26)
+	toggleBtn.BackgroundColor3 = Color3.fromRGB(145, 25, 65)
+	toggleBtn.Font = Enum.Font.GothamBold
+	toggleBtn.TextSize = 12
+	toggleBtn.TextColor3 = TXT
+	toggleBtn.Text = "Touch Fling: OFF"
+	toggleBtn.Parent = combinedPanel
+	applyPurpleNeon(toggleBtn, 1.8, 7, NEON_PURPLE)
+
+	local antiFlingBtn = Instance.new("TextButton")
+	antiFlingBtn.Name = "AntiFlingToggle"
+	antiFlingBtn.Size = UDim2.new(0.5, -10, 0, 34)
+	antiFlingBtn.Position = UDim2.new(0.5, 2, 0, 26)
+	antiFlingBtn.BackgroundColor3 = Color3.fromRGB(65, 25, 110)
+	antiFlingBtn.Font = Enum.Font.GothamBold
+	antiFlingBtn.TextSize = 12
+	antiFlingBtn.TextColor3 = TXT
+	antiFlingBtn.Text = "Anti Fling: OFF"
+	antiFlingBtn.Parent = combinedPanel
+	applyPurpleNeon(antiFlingBtn, 1.8, 7, BRIGHT_PURPLE)
+
+	local animBox = Instance.new("TextBox")
+	animBox.Name = "AnimIdInput"
+	animBox.Size = UDim2.new(0.64, -10, 0, 36)
+	animBox.Position = UDim2.new(0, 8, 0, 70)
+	animBox.BackgroundColor3 = INPUT_BG
+	animBox.Font = Enum.Font.Gotham
+	animBox.TextSize = 13
+	animBox.TextColor3 = TXT
+	animBox.PlaceholderText = "Anim ID..."
+	animBox.PlaceholderColor3 = Color3.fromRGB(155, 120, 195)
+	animBox.Text = ""
+	animBox.Parent = combinedPanel
+	applyPurpleNeon(animBox, 1.8, 7, NEON_PURPLE)
+
+	local playBtn = Instance.new("TextButton")
+	playBtn.Name = "PlayAnimButton"
+	playBtn.Size = UDim2.new(0.34, -6, 0, 36)
+	playBtn.Position = UDim2.new(0.65, 2, 0, 70)
+	playBtn.BackgroundColor3 = Color3.fromRGB(95, 25, 165)
+	playBtn.Font = Enum.Font.GothamBold
+	playBtn.TextSize = 13
+	playBtn.TextColor3 = Color3.fromRGB(245, 232, 255)
+	playBtn.Text = "Play"
+	playBtn.Parent = combinedPanel
+	applyPurpleNeon(playBtn, 1.8, 7, BRIGHT_PURPLE)
+
+	local statusLbl = Instance.new("TextLabel")
+	statusLbl.Size = UDim2.new(1, -16, 0, 26)
+	statusLbl.Position = UDim2.new(0, 8, 0, 118)
+	statusLbl.BackgroundTransparency = 1
+	statusLbl.Font = Enum.Font.Gotham
+	statusLbl.TextSize = 11
+	statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+	statusLbl.TextColor3 = Color3.fromRGB(190, 155, 235)
+	statusLbl.Text = "Fling: OFF | AntiFling: OFF"
+	statusLbl.Parent = combinedPanel
+
+	local function refreshStatusLabel()
+		statusLbl.Text = string.format(
+			"Fling: %s | AntiFling: %s",
+			hiddenfling and "ON" or "OFF",
+			antiFling and "ON" or "OFF"
+		)
+	end
+
+	-- Arrastre de la bola morada diferenciando arrastre vs clic/toque para abrir/cerrar
+	do
+		local draggingOrb = false
+		local movedEnough = false
+		local orbInput = nil
+		local orbDragStart = Vector3.zero
+		local orbStartPos = orbButton.Position
+
+		orbButton.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				draggingOrb = true
+				movedEnough = false
+				orbInput = input
+				orbDragStart = input.Position
+				orbStartPos = orbButton.Position
+			end
+		end)
+
+		orbButton.InputEnded:Connect(function(input)
+			if input == orbInput then
+				local wasClick = not movedEnough
+				draggingOrb = false
+				orbInput = nil
+				if wasClick then
+					mainPanelOpen = not mainPanelOpen
+					combinedPanel.Visible = mainPanelOpen
+					playSfx(UI_TOGGLE_SOUND_ID, 0.8, mainPanelOpen and 1.1 or 0.92)
+				end
+			end
+		end)
+
+		UserInputService.InputChanged:Connect(function(input)
+			if draggingOrb and input == orbInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local delta = input.Position - orbDragStart
+				if delta.Magnitude > 8 then
+					movedEnough = true
+				end
+				orbButton.Position = UDim2.new(
+					orbStartPos.X.Scale,
+					orbStartPos.X.Offset + delta.X,
+					orbStartPos.Y.Scale,
+					orbStartPos.Y.Offset + delta.Y
+				)
+			end
+		end)
+	end
+
+	--// Reproducción de emotes sin repeticiones accidentales
+	local function stopCurrentTrack()
+		if currentTrack then
+			pcall(function()
+				currentTrack.Looped = false
+				currentTrack:Stop(0.05)
+				currentTrack:Destroy()
+			end)
+			currentTrack = nil
+		end
+	end
+
+	local function runEmote(raw)
+		local now = os.clock()
+		if (now - lastTrigger) < 0.35 then
+			return
+		end
+		lastTrigger = now
+
+		pcall(function()
+			local id = tonumber(tostring(raw):match("%d+"))
+			if not id or id == 0 then
+				return
+			end
+			local char = LocalPlayer.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not hum then
+				return
+			end
+
+			local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+			stopCurrentTrack()
+
+			local anim = Instance.new("Animation")
+			anim.AnimationId = "rbxassetid://" .. tostring(id)
+			local tr = animator:LoadAnimation(anim)
+			tr.Priority = Enum.AnimationPriority.Action
+			tr.Looped = false
+			tr:Play(0.08, 1, 1)
+			currentTrack = tr
+
+			playSfx(EMOTE_SOUND_ID, 0.85, 1)
+		end)
+	end
+
+	playBtn.MouseButton1Click:Connect(function()
+		runEmote(animBox.Text)
+	end)
+
+	--// Grupos de los 6 emotes (permanecen visibles y desplazables, no se cierran con la bola)
+	local function makeEmoteBtn(parent, name, y)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, -12, 0, 36)
+		b.Position = UDim2.new(0, 6, 0, y)
+		b.BackgroundColor3 = BTN_BG
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 14
+		b.TextColor3 = TXT
+		b.Text = name
+		b.Parent = parent
+		applyPurpleNeon(b, 1.8, 6, NEON_PURPLE)
+		b.MouseButton1Click:Connect(function()
+			runEmote(Emotes[name])
+		end)
+	end
+
+	local leftGrp = Instance.new("Frame")
+	leftGrp.Name = "EmotesLeftGroup"
+	leftGrp.Size = UDim2.new(0, 185, 0, 134)
+	leftGrp.Position = UDim2.new(0.45, 0, 0.45, 0)
+	leftGrp.BackgroundColor3 = PANEL_BG
+	leftGrp.BorderSizePixel = 0
+	leftGrp.Parent = gui
+	applyPurpleNeon(leftGrp, 2, 8, NEON_PURPLE)
+	makeDraggable(leftGrp)
+
+	makeEmoteBtn(leftGrp, "Dropkick", 8)
+	makeEmoteBtn(leftGrp, "MMA kick", 49)
+	makeEmoteBtn(leftGrp, "Serious punch", 90)
+
+	local rightGrp = Instance.new("Frame")
+	rightGrp.Name = "EmotesRightGroup"
+	rightGrp.Size = UDim2.new(0, 185, 0, 134)
+	rightGrp.Position = UDim2.new(0.62, 0, 0.45, 0)
+	rightGrp.BackgroundColor3 = PANEL_BG
+	rightGrp.BorderSizePixel = 0
+	rightGrp.Parent = gui
+	applyPurpleNeon(rightGrp, 2, 8, NEON_PURPLE)
+	makeDraggable(rightGrp)
+
+	makeEmoteBtn(rightGrp, "Slap", 8)
+	makeEmoteBtn(rightGrp, "Pistol", 49)
+	makeEmoteBtn(rightGrp, "540 kick", 90)
+
+	--// Botón Touch Fling con audio 95117041065366
+	toggleBtn.MouseButton1Click:Connect(function()
+		hiddenfling = not hiddenfling
+		if hiddenfling then
+			toggleBtn.Text = "Touch Fling: ON"
+			toggleBtn.BackgroundColor3 = Color3.fromRGB(110, 30, 195)
+			playSfx(FLING_TOGGLE_SOUND_ID, 0.85, 1.12)
+		else
+			toggleBtn.Text = "Touch Fling: OFF"
+			toggleBtn.BackgroundColor3 = Color3.fromRGB(145, 25, 65)
+			playSfx(FLING_TOGGLE_SOUND_ID, 0.8, 0.88)
+		end
+		refreshStatusLabel()
+	end)
+
+	--// Botón Anti Fling con audio 113274740211049
+	antiFlingBtn.MouseButton1Click:Connect(function()
+		antiFling = not antiFling
+		if antiFling then
+			antiFlingBtn.Text = "Anti Fling: ON"
+			antiFlingBtn.BackgroundColor3 = Color3.fromRGB(130, 35, 215)
+			playSfx(ANTIFLING_TOGGLE_SOUND_ID, 0.85, 1.12)
+		else
+			antiFlingBtn.Text = "Anti Fling: OFF"
+			antiFlingBtn.BackgroundColor3 = Color3.fromRGB(65, 25, 110)
+			playSfx(ANTIFLING_TOGGLE_SOUND_ID, 0.8, 0.88)
+		end
+		refreshStatusLabel()
+	end)
+
+	--// Lógica Anti Fling en Stepped (desactiva colisiones de los demás jugadores)
+	RunService.Stepped:Connect(function()
+		if antiFling then
+			pcall(function()
+				for _, player in ipairs(Players:GetPlayers()) do
+					if player ~= LocalPlayer and player.Character then
+						for _, part in ipairs(player.Character:GetDescendants()) do
+							if part:IsA("BasePart") then
+								part.CanCollide = false
+							end
+						end
+					end
+				end
+			end)
+		end
+	end)
+
+	--// Lógica Touch Fling integrada
+	task.spawn(function()
+		local movel = 0.1
+		while true do
+			RunService.Heartbeat:Wait()
+			if hiddenfling then
+				pcall(function()
+					local char = LocalPlayer.Character
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					if hrp then
+						local vel = hrp.Velocity
+						hrp.Velocity = vel * 10000 + Vector3.new(0, 10000, 0)
+						RunService.RenderStepped:Wait()
+						if hrp.Parent then
+							hrp.Velocity = vel
+						end
+						RunService.Stepped:Wait()
+						if hrp.Parent then
+							hrp.Velocity = vel + Vector3.new(0, movel, 0)
+						end
+						movel = -movel
+					end
+				end)
+			end
+		end
+	end)
+end)
